@@ -25,10 +25,12 @@ cd /opt/personal-workbench
 git init
 git remote add origin https://github.com/algid0509/workbench.git
 git fetch origin
-git checkout -B main origin/main
+sudo cp -a /opt/personal-workbench "/opt/personal-workbench-backup-$(date +%F-%H%M%S)"
+git checkout -f -B main origin/main
 ```
 
 `.env` 不会被 Git 跟踪，服务器上的数据库密码和登录密码会保留。
+强制切换前先创建备份，是为了保护首次从 `rsync` 目录迁移时的旧文件。
 
 ## 备用方式：本机上传项目
 
