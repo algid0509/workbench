@@ -5,7 +5,7 @@ export async function GET() {
   const user = await currentUser();
   if (!user) return Response.json({ error: "未登录" }, { status: 401 });
   const result = await getPool().query("SELECT payload FROM workbench_state WHERE user_id = $1", [user.id]);
-  return Response.json({ state: result.rows[0]?.payload || null, user: { email: user.email } });
+  return Response.json({ state: result.rows[0]?.payload || null, user: { email: user.email } }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } });
 }
 
 export async function PUT(request: Request) {

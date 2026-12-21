@@ -41,15 +41,15 @@ const initialIdeas: Idea[] = [
   { id: 2, title: "播客选题：注意力的成本", body: "从手机通知、会议和深度工作的切换谈起。", time: "昨天" },
 ];
 
-function migrateSaved(saved: string | null) {
-  if (!saved) return { tasks: initialTasks, ideas: initialIdeas, projects: defaultProjects, specials: Object.fromEntries(defaultProjects.map((project) => [project, ["待命名专项"]])) };
+function migrateSaved(saved: string | null): WorkspaceState {
+  if (!saved) return { version: 2, tasks: initialTasks, ideas: initialIdeas, projects: defaultProjects, specials: Object.fromEntries(defaultProjects.map((project) => [project, ["待命名专项"]])) };
   try {
-    const parsed = JSON.parse(saved) as { version?: number; tasks?: Task[]; ideas?: Idea[]; projects?: string[]; specials?: Record<string, string[]> };
-    if (parsed.version === 2 && parsed.tasks && parsed.projects && parsed.specials) return parsed;
+    const parsed = JSON.parse(saved) as { version?: number; tasks?: Array<Task & { due?: string }>; ideas?: Idea[]; projects?: string[]; specials?: Record<string, string[]> };
+    if (parsed.version === 2 && parsed.tasks && parsed.projects && parsed.specials) return parsed as WorkspaceState;
     const legacyProjectMap: Record<string, string> = { "品牌升级": "工作 - 其他", "产品研究": "工作 - 易用性", "个人成长": "个人 - wcard", "生活": "个人 - 其他", "输入": "个人 - 其他" };
     const tasks = (parsed.tasks || []).map((task) => ({ id: task.id, title: task.title, project: legacyProjectMap[task.project] || "工作 - 其他", special: "待命名专项", dueDate: task.dueDate || (task.due === "明天" ? shiftDate(1) : task.due === "今天" ? todayKey() : shiftDate(3)), priority: task.priority || "中", repeat: task.repeat || "不重复", done: task.done, minutesToday: task.minutesToday || 0, timeLog: task.timeLog || {} }));
-    return { tasks: tasks.length ? tasks : initialTasks, ideas: parsed.ideas || initialIdeas, projects: defaultProjects, specials: Object.fromEntries(defaultProjects.map((project) => [project, ["待命名专项"]])) };
-  } catch { return { tasks: initialTasks, ideas: initialIdeas, projects: defaultProjects, specials: Object.fromEntries(defaultProjects.map((project) => [project, ["待命名专项"]])) }; }
+    return { version: 2, tasks: tasks.length ? tasks : initialTasks, ideas: parsed.ideas || initialIdeas, projects: defaultProjects, specials: Object.fromEntries(defaultProjects.map((project) => [project, ["待命名专项"]])) };
+  } catch { return { version: 2, tasks: initialTasks, ideas: initialIdeas, projects: defaultProjects, specials: Object.fromEntries(defaultProjects.map((project) => [project, ["待命名专项"]])) }; }
 }
 
 export default function Home() {
@@ -84,18 +84,63 @@ export default function Home() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [syncError, setSyncError] = useState("");
+
+  const applyWorkspace = (data: WorkspaceState) => {
+    setTasks(data.tasks || []);
+    setIdeas(data.ideas || []);
+    setProjects(data.projects || defaultProjects);
+    setSpecials(data.specials || Object.fromEntries(defaultProjects.map((project) => [project, ["待命名专项"]])));
+  };
+
+  async function loadWorkspace(options: { initializeIfEmpty?: boolean } = {}) {
+    const response = await fetch("/api/workbench", { cache: "no-store" });
+    if (response.status === 401) { setAuthStatus("signed-out"); return false; }
+    if (!response.ok) throw new Error("云端数据服务不可用");
+    const result = await response.json() as { state?: WorkspaceState | null };
+    if (result.state) {
+      applyWorkspace(result.state);
+    } else if (options.initializeIfEmpty) {
+      // 数据库是唯一事实来源；只有数据库确实为空时才写入初始数据。
+      const data = migrateSaved(null);
+      applyWorkspace(data);
+      const saveResponse = await fetch("/api/workbench", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      if (!saveResponse.ok) throw new Error("初始工作台数据保存失败");
+    } else {
+      throw new Error("云端工作台数据为空");
+    }
+    setHydrated(true);
+    setAuthStatus("signed-in");
+    setSyncError("");
+    return true;
+  }
 
   useEffect(() => {
-    fetch("/api/workbench").then(async (response) => {
-      if (response.status === 401) { setAuthStatus("signed-out"); return; }
-      if (!response.ok) throw new Error("云端数据服务不可用");
-      const result = await response.json() as { state?: WorkspaceState | null };
-      const data = result.state || migrateSaved(localStorage.getItem("jmx-workbench"));
-      setTasks(data.tasks); setIdeas(data.ideas || initialIdeas); setProjects(data.projects); setSpecials(data.specials); setHydrated(true); setAuthStatus("signed-in");
-      if (!result.state) await fetch("/api/workbench", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version: 2, tasks: data.tasks, ideas: data.ideas, projects: data.projects, specials: data.specials }) });
-    }).catch((error) => { setLoginError(error instanceof Error ? error.message : "云端数据服务不可用"); setAuthStatus("signed-out"); });
+    loadWorkspace({ initializeIfEmpty: true }).catch((error) => { setLoginError(error instanceof Error ? error.message : "云端数据服务不可用"); setAuthStatus("signed-out"); });
   }, []);
-  useEffect(() => { if (!hydrated || authStatus !== "signed-in") return; const payload: WorkspaceState = { version: 2, tasks, ideas, projects, specials }; localStorage.setItem("jmx-workbench", JSON.stringify(payload)); const timer = window.setTimeout(() => { fetch("/api/workbench", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).catch(() => undefined); }, 250); return () => window.clearTimeout(timer); }, [hydrated, authStatus, tasks, ideas, projects, specials]);
+  useEffect(() => {
+    if (!hydrated || authStatus !== "signed-in") return;
+    const payload: WorkspaceState = { version: 2, tasks, ideas, projects, specials };
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch("/api/workbench", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        if (!response.ok) throw new Error("云端保存失败");
+        setSyncError("");
+      } catch (error) {
+        setSyncError(error instanceof Error ? error.message : "云端保存失败");
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, authStatus, tasks, ideas, projects, specials]);
+  useEffect(() => {
+    if (!hydrated || authStatus !== "signed-in") return;
+    // 页面重新获得焦点时同步一次，覆盖 Agent/API 在其他设备或后台写入的变化。
+    const refresh = () => { if (document.visibilityState === "visible") loadWorkspace().catch(() => undefined); };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = window.setInterval(() => loadWorkspace().catch(() => undefined), 30000);
+    return () => { window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); window.clearInterval(timer); };
+  }, [hydrated, authStatus]);
   useEffect(() => { const controller = new AbortController(); fetch("https://api.open-meteo.com/v1/forecast?latitude=23.1291&longitude=113.2644&current=temperature_2m,weather_code&timezone=Asia%2FShanghai", { signal: controller.signal }).then((response) => response.json()).then((data) => setWeather({ temperature: `${Math.round(data.current.temperature_2m)}°`, summary: `广州 · ${weatherText(data.current.weather_code)}` })).catch(() => setWeather({ temperature: "--", summary: "广州 · 暂不可用" })); return () => controller.abort(); }, []);
 
   const projectNames = useMemo(() => Array.from(new Set([...projects, ...tasks.map((task) => task.project)])), [projects, tasks]);
@@ -131,11 +176,7 @@ export default function Home() {
     const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: loginEmail, password: loginPassword }) });
     const result = await response.json() as { error?: string };
     if (!response.ok) { setLoginError(result.error || "登录失败"); return; }
-    const workspaceResponse = await fetch("/api/workbench");
-    const workspace = await workspaceResponse.json() as { state?: WorkspaceState | null };
-    const data = workspace.state || migrateSaved(localStorage.getItem("jmx-workbench"));
-    setTasks(data.tasks); setIdeas(data.ideas || initialIdeas); setProjects(data.projects); setSpecials(data.specials); setHydrated(true); setAuthStatus("signed-in");
-    if (!workspace.state) await fetch("/api/workbench", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version: 2, tasks: data.tasks, ideas: data.ideas, projects: data.projects, specials: data.specials }) });
+    await loadWorkspace({ initializeIfEmpty: true });
   }
 
   function addTask(event?: React.FormEvent) {

@@ -17,7 +17,13 @@ export async function apiUser(request: Request) {
   const suppliedHash = Buffer.from(hashToken(suppliedKey), "utf8");
   if (expectedHash.length !== suppliedHash.length || !timingSafeEqual(expectedHash, suppliedHash)) return null;
   await bootstrapUser();
-  const result = await getPool().query("SELECT id, email FROM workbench_users ORDER BY id LIMIT 1");
+  const configuredEmail = process.env.WORKBENCH_EMAIL?.trim().toLowerCase();
+  const result = await getPool().query(
+    configuredEmail
+      ? "SELECT id, email FROM workbench_users WHERE email = $1 LIMIT 1"
+      : "SELECT id, email FROM workbench_users ORDER BY id LIMIT 1",
+    configuredEmail ? [configuredEmail] : [],
+  );
   return result.rows[0] || null;
 }
 
