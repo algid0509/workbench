@@ -86,7 +86,7 @@ http://43.160.217.141:3001
 
 第一次登录使用 `.env` 中的 `WORKBENCH_EMAIL` 和 `WORKBENCH_PASSWORD`。
 
-`WORKBENCH_API_KEY` 用于 Agent 调用公网任务 API。修改 `.env` 后需要重新创建应用容器：
+`WORKBENCH_API_KEY` 用于 Agent 调用公网任务 API。API Key 验证通过后，即使还没有网页登录，接口也会自动初始化默认项目和占位专项。修改 `.env` 后需要重新创建应用容器：
 
 ```bash
 sudo docker compose up -d --force-recreate workbench

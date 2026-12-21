@@ -9,6 +9,7 @@ type WorkspaceState = { version: 2; tasks: Task[]; ideas: unknown[]; projects: s
 const repeats: Repeat[] = ["不重复", "每天", "每周", "每月"];
 const priorities: Priority[] = ["高", "中", "低"];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+const defaultProjects = ["工作 - 安全", "工作 - 易用性", "工作 - 其他", "个人 - wcard", "个人 - okta", "个人 - 其他"];
 
 function validDate(value: string) {
   if (!datePattern.test(value)) return false;
@@ -48,15 +49,20 @@ export async function POST(request: Request) {
   try {
     await client.query("BEGIN");
     const result = await client.query("SELECT payload FROM workbench_state WHERE user_id = $1 FOR UPDATE", [user.id]);
-    if (!result.rows[0]?.payload) { await client.query("ROLLBACK"); return error("工作台还没有初始化数据，请先登录网页一次", 404); }
-    const state = result.rows[0].payload as WorkspaceState;
+    const state = (result.rows[0]?.payload || {
+      version: 2,
+      tasks: [],
+      ideas: [],
+      projects: defaultProjects,
+      specials: Object.fromEntries(defaultProjects.map((name) => [name, ["待命名专项"]])),
+    }) as WorkspaceState;
     const projectNames = new Set([...(state.projects || []), ...(state.tasks || []).map((task) => task.project)]);
     if (!projectNames.has(project)) { await client.query("ROLLBACK"); return error(`项目不存在：${project}`, 400); }
     const specialNames = state.specials?.[project] || ["待命名专项"];
     if (!specialNames.includes(special)) { await client.query("ROLLBACK"); return error(`专项不存在：${project} / ${special}`, 400); }
     const task: Task = { id: Date.now(), title, project, special, dueDate, priority, repeat, done: false, minutesToday, timeLog: minutesToday ? { [dueDate]: minutesToday } : {} };
     const nextState = { ...state, version: 2 as const, tasks: [task, ...(state.tasks || [])] };
-    await client.query("UPDATE workbench_state SET payload = $1, updated_at = NOW() WHERE user_id = $2", [JSON.stringify(nextState), user.id]);
+    await client.query("INSERT INTO workbench_state (user_id, payload) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()", [user.id, JSON.stringify(nextState)]);
     await client.query("COMMIT");
     return Response.json({ ok: true, task }, { status: 201 });
   } catch (cause) {

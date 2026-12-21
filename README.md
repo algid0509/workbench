@@ -106,7 +106,7 @@ curl -X POST http://43.160.217.141:3001/api/tasks \
   }'
 ```
 
-必填字段是 `title`、`project`、`special` 和 `dueDate`。`priority` 可选 `高`、`中`、`低`；`repeat` 可选 `不重复`、`每天`、`每周`、`每月`。项目和专项必须已经在工作台中存在。
+必填字段是 `title`、`project`、`special` 和 `dueDate`。`priority` 可选 `高`、`中`、`低`；`repeat` 可选 `不重复`、`每天`、`每周`、`每月`。首次调用时，如果工作台还没有初始化，API 会自动创建默认项目和占位专项，不需要先登录网页。
 
 API Key 只保存在服务器 `.env`，不要提交到 GitHub 或放进客户端代码。
 
