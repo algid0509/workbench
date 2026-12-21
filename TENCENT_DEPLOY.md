@@ -61,6 +61,7 @@ nano .env
 POSTGRES_PASSWORD=一个强数据库密码
 WORKBENCH_EMAIL=你的登录邮箱
 WORKBENCH_PASSWORD=一个强工作台密码
+WORKBENCH_API_KEY=一段随机长字符串
 ```
 
 没有 HTTPS 时先保持：
@@ -84,6 +85,23 @@ http://43.160.217.141:3001
 ```
 
 第一次登录使用 `.env` 中的 `WORKBENCH_EMAIL` 和 `WORKBENCH_PASSWORD`。
+
+`WORKBENCH_API_KEY` 用于 Agent 调用公网任务 API。修改 `.env` 后需要重新创建应用容器：
+
+```bash
+sudo docker compose up -d --force-recreate workbench
+```
+
+新增任务接口：
+
+```bash
+curl -X POST http://43.160.217.141:3001/api/tasks \
+  -H "Authorization: Bearer 你的API密钥" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"整理用户访谈记录","project":"工作 - 易用性","special":"待命名专项","dueDate":"2026-12-21","priority":"中","repeat":"不重复"}'
+```
+
+不要把 API Key 写入 GitHub、前端代码或聊天记录中。更换 API Key 后，修改服务器 `.env` 并重新创建应用容器即可。
 
 ## 4. 查看日志
 

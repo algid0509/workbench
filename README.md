@@ -14,6 +14,7 @@
 - 广州天气来自 Open-Meteo
 - 登录后通过 PostgreSQL 在多台设备间同步数据
 - 移动端提供底部导航、项目/专项选择器和触控友好的任务卡片
+- 提供公网 HTTP API，允许 Agent 通过 API Key 新增任务
 
 ## 技术栈
 
@@ -79,6 +80,35 @@ sudo docker compose up -d --build
 ```
 
 服务器上的 `.env` 只保存在服务器本地，不提交到 GitHub。
+
+## Agent API
+
+在服务器 `.env` 中配置：
+
+```env
+WORKBENCH_API_KEY=一段随机长字符串
+```
+
+重启服务后，可以通过公网 API 新增任务：
+
+```bash
+curl -X POST http://43.160.217.141:3001/api/tasks \
+  -H "Authorization: Bearer 你的API密钥" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "整理用户访谈记录",
+    "project": "工作 - 易用性",
+    "special": "待命名专项",
+    "dueDate": "2026-12-21",
+    "priority": "中",
+    "repeat": "不重复",
+    "minutesToday": 0
+  }'
+```
+
+必填字段是 `title`、`project`、`special` 和 `dueDate`。`priority` 可选 `高`、`中`、`低`；`repeat` 可选 `不重复`、`每天`、`每周`、`每月`。项目和专项必须已经在工作台中存在。
+
+API Key 只保存在服务器 `.env`，不要提交到 GitHub 或放进客户端代码。
 
 ## 常用命令
 

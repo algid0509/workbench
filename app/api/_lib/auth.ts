@@ -8,6 +8,19 @@ function hashToken(token: string) { return createHash("sha256").update(token).di
 function hashPassword(password: string, salt = randomBytes(16).toString("hex")) { return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`; }
 function verifyPassword(password: string, stored: string) { const [salt, hash] = stored.split(":"); if (!salt || !hash) return false; const actual = scryptSync(password, salt, 64); const expected = Buffer.from(hash, "hex"); return actual.length === expected.length && timingSafeEqual(actual, expected); }
 
+export async function apiUser(request: Request) {
+  const expectedKey = process.env.WORKBENCH_API_KEY?.trim();
+  const authorization = request.headers.get("authorization") || "";
+  const suppliedKey = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+  if (!expectedKey || !suppliedKey) return null;
+  const expectedHash = Buffer.from(hashToken(expectedKey), "utf8");
+  const suppliedHash = Buffer.from(hashToken(suppliedKey), "utf8");
+  if (expectedHash.length !== suppliedHash.length || !timingSafeEqual(expectedHash, suppliedHash)) return null;
+  await bootstrapUser();
+  const result = await getPool().query("SELECT id, email FROM workbench_users ORDER BY id LIMIT 1");
+  return result.rows[0] || null;
+}
+
 export async function bootstrapUser() {
   await ensureSchema();
   const result = await getPool().query("SELECT id FROM workbench_users LIMIT 1");

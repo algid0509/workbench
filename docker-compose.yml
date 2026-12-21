@@ -23,6 +23,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-workbench}:${POSTGRES_PASSWORD:-change-this-password}@db:5432/${POSTGRES_DB:-workbench}
       WORKBENCH_EMAIL: ${WORKBENCH_EMAIL:-me@example.com}
       WORKBENCH_PASSWORD: ${WORKBENCH_PASSWORD:-change-this-workbench-password}
+      WORKBENCH_API_KEY: ${WORKBENCH_API_KEY:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:
       - "3001:3000"
