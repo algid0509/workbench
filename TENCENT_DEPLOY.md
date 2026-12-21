@@ -5,7 +5,32 @@
 - `personal-workbench`：工作台应用，映射到服务器 `3001` 端口
 - `personal-workbench-db`：PostgreSQL，只加入 Docker 内网，不映射公网端口
 
-## 1. 本机上传项目
+## 1. 首次部署：从 GitHub 获取项目
+
+推荐使用 GitHub 作为代码源。以下命令适用于仓库可以被服务器读取的情况：
+
+```bash
+ssh ubuntu@43.160.217.141
+sudo mkdir -p /opt/personal-workbench
+sudo chown -R ubuntu:ubuntu /opt/personal-workbench
+cd /opt
+git clone https://github.com/algid0509/workbench.git personal-workbench
+cd /opt/personal-workbench
+```
+
+如果服务器目录已经由 `rsync` 上传过代码，可以在现有目录中绑定 Git 仓库：
+
+```bash
+cd /opt/personal-workbench
+git init
+git remote add origin https://github.com/algid0509/workbench.git
+git fetch origin
+git checkout -B main origin/main
+```
+
+`.env` 不会被 Git 跟踪，服务器上的数据库密码和登录密码会保留。
+
+## 备用方式：本机上传项目
 
 在本机项目目录的上一级执行。把 `YOUR_LOCAL_PROJECT` 换成本机项目的绝对路径：
 
@@ -65,9 +90,22 @@ sudo docker compose logs -f workbench
 sudo docker compose logs -f db
 ```
 
-## 5. 更新版本
+## 5. 更新版本（推荐 Git）
 
-本机修改完成后，再次执行上传命令，然后在服务器执行：
+本机修改完成并推送到 GitHub 后，在服务器执行：
+
+```bash
+cd /opt/personal-workbench
+git pull --ff-only origin main
+sudo docker compose up -d --build
+sudo docker compose ps
+```
+
+如果 GitHub 仓库是私有仓库，需要先为服务器配置 SSH Deploy Key，或使用其他安全的 Git 凭据方式；不要把 Personal Access Token 直接写进仓库地址。
+
+## 6. 更新版本（备用：rsync）
+
+本机修改完成后，再次执行本文件前面的 `rsync` 上传命令，然后在服务器执行：
 
 ```bash
 cd /opt/personal-workbench
@@ -76,7 +114,7 @@ sudo docker compose up -d --build
 
 不要执行 `docker compose down -v`，否则会删除 PostgreSQL 数据卷。
 
-## 6. 手动备份数据库
+## 7. 手动备份数据库
 
 ```bash
 sudo mkdir -p /opt/personal-workbench/backups
