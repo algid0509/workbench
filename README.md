@@ -89,7 +89,18 @@ sudo docker compose up -d --build
 WORKBENCH_API_KEY=一段随机长字符串
 ```
 
-重启服务后，可以通过公网 API 新增任务：
+重启服务后，可以通过公网 API 新增专项和任务。
+
+新增专项：
+
+```bash
+curl -X POST http://43.160.217.141:3001/api/specials \
+  -H "Authorization: Bearer 你的API密钥" \
+  -H "Content-Type: application/json" \
+  -d '{"project":"工作 - 易用性","special":"登录体验优化"}'
+```
+
+新增任务：
 
 ```bash
 curl -X POST http://43.160.217.141:3001/api/tasks \

@@ -86,13 +86,22 @@ http://43.160.217.141:3001
 
 第一次登录使用 `.env` 中的 `WORKBENCH_EMAIL` 和 `WORKBENCH_PASSWORD`。
 
-`WORKBENCH_API_KEY` 用于 Agent 调用公网任务 API。API Key 验证通过后，即使还没有网页登录，接口也会自动初始化默认项目和占位专项。修改 `.env` 后需要重新创建应用容器：
+`WORKBENCH_API_KEY` 用于 Agent 调用公网专项和任务 API。API Key 验证通过后，即使还没有网页登录，接口也会自动初始化默认项目和占位专项。修改 `.env` 后需要重新创建应用容器：
 
 ```bash
 sudo docker compose up -d --force-recreate workbench
 ```
 
-新增任务接口：
+新增专项接口：
+
+```bash
+curl -X POST http://43.160.217.141:3001/api/specials \
+  -H "Authorization: Bearer 你的API密钥" \
+  -H "Content-Type: application/json" \
+  -d '{"project":"工作 - 易用性","special":"登录体验优化"}'
+```
+
+新增任务：
 
 ```bash
 curl -X POST http://43.160.217.141:3001/api/tasks \
