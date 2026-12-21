@@ -1,100 +1,97 @@
-# vinext-starter
+# JMX 个人工作台
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+一个用于管理项目、专项、任务和想法的个人工作台。支持本地 Docker 运行，也支持部署到腾讯云轻量应用服务器，通过 PostgreSQL 保存多设备共享数据。
 
-## Prerequisites
+## 功能
 
-- Node.js `>=22.13.0`
+- 项目 → 专项 → 具体事项（三层结构）
+- 任务按预计完成时间分为“今天”和“接下来”
+- 任务支持每天、每周、每月重复
+- 右侧/底部抽屉添加任务，包含项目、专项、日期、重复周期和投入时间
+- 项目和专项可以新建、编辑
+- 今天页面展示项目投入时间、本月汇总和时间热力图
+- 想法库用于先记录想法，后续预留 LLM 细化为任务的入口
+- 广州天气来自 Open-Meteo
+- 登录后通过 PostgreSQL 在多台设备间同步数据
+- 移动端提供底部导航、项目/专项选择器和触控友好的任务卡片
 
-## Quick Start
+## 技术栈
+
+- React 19 + vinext + Vite
+- Node.js 22+
+- PostgreSQL 16
+- Docker Compose
+- GitHub Actions 暂未配置，当前采用手动部署
+
+## 本地运行
+
+安装依赖：
 
 ```bash
 npm install
+```
+
+启动开发服务器：
+
+```bash
 npm run dev
-npm run build
 ```
 
-This starter does not use `wrangler.jsonc`.
+浏览器访问 `http://localhost:3001`。
 
-## Included Shape
+## Docker 运行
 
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
+复制环境变量文件：
 
-## Workspace Auth Headers
-
-Signed-in visitors receive both `oai-authenticated-user-id` and `oai-authenticated-user-email`. Private Sites require every visitor to sign in; public Sites may also have anonymous visitors, for whom neither header is present.
-
-The user ID is stable for the same user on the same Site and different across Sites. Email and name are intended for display or contact purposes.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const userId = requestHeaders.get("oai-authenticated-user-id");
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+```bash
+cp .env.example .env
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+修改 `.env` 中的数据库密码、登录邮箱和工作台密码，然后启动：
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+```bash
+docker compose up -d --build
+```
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+查看服务状态：
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+```bash
+docker compose ps
+```
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
+停止服务：
 
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
+```bash
+docker compose down
+```
 
-## Useful Commands
+PostgreSQL 数据保存在 Docker volume `workbench-postgres` 中。不要删除该 volume，否则会删除工作台数据。
 
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
+## 腾讯云部署
 
-## Learn More
+当前生产环境为腾讯云轻量应用服务器 Ubuntu 22.04，应用和 PostgreSQL 运行在同一台服务器上，通过 `3001` 端口访问。
 
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+完整步骤见 [TENCENT_DEPLOY.md](./TENCENT_DEPLOY.md)。基本流程是：
+
+```bash
+git pull
+sudo docker compose up -d --build
+```
+
+服务器上的 `.env` 只保存在服务器本地，不提交到 GitHub。
+
+## 常用命令
+
+```bash
+npm run build       # 构建检查
+npm run lint        # ESLint 检查
+npm test            # 构建并运行测试
+npm run db:generate # 生成 Drizzle 迁移
+```
+
+## 数据与安全
+
+- `.env`、数据库密码和工作台密码不得提交到 Git
+- PostgreSQL 默认不映射到公网端口
+- 当前使用 IP + HTTP 访问，因此 `COOKIE_SECURE=false`
+- 配置 HTTPS 和域名后，应将 `COOKIE_SECURE` 改为 `true`
