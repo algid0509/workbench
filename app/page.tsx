@@ -19,6 +19,7 @@ type Idea = { id: number; title: string; body: string; time: string };
 type WorkspaceState = { version: 2; tasks: Task[]; ideas: Idea[]; projects: string[]; specials: Record<string, string[]> };
 
 const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const normalizeLogDate = (value: string) => /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : value;
 const todayKey = () => dateKey(new Date());
 const shiftDate = (days: number) => { const date = new Date(); date.setDate(date.getDate() + days); return dateKey(date); };
 const formatDate = (value: string) => value === todayKey() ? "今天" : value === shiftDate(1) ? "明天" : new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric" }).format(new Date(`${value}T12:00:00`));
@@ -162,10 +163,10 @@ export default function Home() {
   const topTodayTasks = [...tasks].filter((task) => task.minutesToday > 0).sort((a, b) => b.minutesToday - a.minutesToday).slice(0, 5);
   const currentDate = new Date();
   const currentMonthPrefix = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, "0")}`;
-  const minutesThisMonth = (task: Task) => Object.entries(task.timeLog || {}).filter(([key]) => key.startsWith(currentMonthPrefix)).reduce((sum, [, minutes]) => sum + minutes, 0);
+  const minutesThisMonth = (task: Task) => Object.entries(task.timeLog || {}).filter(([key]) => normalizeLogDate(key).startsWith(currentMonthPrefix)).reduce((sum, [, minutes]) => sum + minutes, 0);
   const monthMinutes = tasks.reduce((total, task) => total + minutesThisMonth(task), 0);
   const projectTime = projectNames.map((project) => ({ project, today: tasks.filter((task) => task.project === project).reduce((sum, task) => sum + task.minutesToday, 0), month: tasks.filter((task) => task.project === project).reduce((sum, task) => sum + minutesThisMonth(task), 0) }));
-  const dailyMinutes = tasks.reduce<Record<string, number>>((days, task) => { Object.entries(task.timeLog || {}).forEach(([key, minutes]) => { days[key] = (days[key] || 0) + minutes; }); return days; }, {});
+  const dailyMinutes = tasks.reduce<Record<string, number>>((days, task) => { Object.entries(task.timeLog || {}).forEach(([key, minutes]) => { const day = normalizeLogDate(key); days[day] = (days[day] || 0) + minutes; }); return days; }, {});
   const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
   const firstDayOffset = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getDay();
   const heatmapDays = Array.from({ length: firstDayOffset + daysInMonth }, (_, index) => index < firstDayOffset ? null : dateKey(new Date(currentDate.getFullYear(), currentDate.getMonth(), index - firstDayOffset + 1)));
