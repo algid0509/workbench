@@ -3,7 +3,7 @@ import { ensureSchema, getPool } from "../../../db/postgres";
 
 type Repeat = "不重复" | "每天" | "每周" | "每月";
 type Priority = "高" | "中" | "低";
-type Task = { id: number; title: string; project: string; special: string; dueDate: string; priority: Priority; repeat: Repeat; done: boolean; minutesToday: number; timeLog: Record<string, number> };
+type Task = { id: number; title: string; project: string; special: string; dueDate: string; priority: Priority; repeat: Repeat; done: boolean; minutesToday: number; timeLog: Record<string, number>; attachments: unknown[] };
 type WorkspaceState = { version: 2; tasks: Task[]; ideas: unknown[]; projects: string[]; specials: Record<string, string[]> };
 
 const repeats: Repeat[] = ["不重复", "每天", "每周", "每月"];
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     if (!projectNames.has(project)) { await client.query("ROLLBACK"); return error(`项目不存在：${project}`, 400); }
     const specialNames = state.specials?.[project] || ["待命名专项"];
     if (!specialNames.includes(special)) { await client.query("ROLLBACK"); return error(`专项不存在：${project} / ${special}`, 400); }
-    const task: Task = { id: Date.now(), title, project, special, dueDate, priority, repeat, done: false, minutesToday, timeLog: minutesToday ? { [dueDate]: minutesToday } : {} };
+    const task: Task = { id: Date.now(), title, project, special, dueDate, priority, repeat, done: false, minutesToday, timeLog: minutesToday ? { [dueDate]: minutesToday } : {}, attachments: [] };
     const nextState = { ...state, version: 2 as const, tasks: [task, ...(state.tasks || [])] };
     await client.query("INSERT INTO workbench_state (user_id, payload) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()", [user.id, JSON.stringify(nextState)]);
     await client.query("COMMIT");

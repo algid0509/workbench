@@ -25,6 +25,9 @@ services:
       WORKBENCH_PASSWORD: ${WORKBENCH_PASSWORD:-change-this-workbench-password}
       WORKBENCH_API_KEY: ${WORKBENCH_API_KEY:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ATTACHMENTS_DIR: /data/attachments
+    volumes:
+      - ./data/attachments:/data/attachments
     ports:
       - "3001:3000"
     depends_on:

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 type Repeat = "不重复" | "每天" | "每周" | "每月";
+type Attachment = { id: string; kind: "file" | "link"; name: string; url: string; size?: number; type?: string };
 type Task = {
   id: number;
   title: string;
@@ -14,6 +15,7 @@ type Task = {
   done: boolean;
   minutesToday: number;
   timeLog: Record<string, number>;
+  attachments: Attachment[];
 };
 type Idea = { id: number; title: string; body: string; time: string };
 type WorkspaceState = { version: 2; tasks: Task[]; ideas: Idea[]; projects: string[]; specials: Record<string, string[]> };
@@ -31,11 +33,11 @@ const formatMinutes = (minutes: number) => minutes >= 60 ? `${Math.floor(minutes
 const weatherText = (code: number) => code === 0 ? "晴" : code <= 3 ? "晴间多云" : code <= 48 ? "雾" : code <= 67 ? "小雨" : code <= 77 ? "雨夹雪" : code <= 82 ? "阵雨" : "雷雨";
 
 const initialTasks: Task[] = [
-  { id: 1, title: "整理 Q4 用户访谈记录", project: "工作 - 易用性", special: "待命名专项", dueDate: todayKey(), priority: "高", repeat: "每周", done: false, minutesToday: 75, timeLog: seededLog(75, [0, -2, -5, -8, -12]) },
-  { id: 2, title: "给设计师同步首页反馈", project: "工作 - 其他", special: "待命名专项", dueDate: todayKey(), priority: "中", repeat: "不重复", done: false, minutesToday: 35, timeLog: seededLog(35, [0, -4, -9]) },
-  { id: 3, title: "更新个人作品集案例", project: "个人 - wcard", special: "待命名专项", dueDate: shiftDate(1), priority: "中", repeat: "每月", done: false, minutesToday: 20, timeLog: seededLog(20, [-1, -7, -14, -20]) },
-  { id: 4, title: "预约下周的牙医", project: "个人 - 其他", special: "待命名专项", dueDate: shiftDate(3), priority: "低", repeat: "不重复", done: false, minutesToday: 0, timeLog: seededLog(15, [-17]) },
-  { id: 5, title: "读完《设计中的设计》第三章", project: "个人 - 其他", special: "待命名专项", dueDate: todayKey(), priority: "低", repeat: "每天", done: true, minutesToday: 45, timeLog: seededLog(45, [0, -1, -3, -6, -10, -13]) },
+  { id: 1, title: "整理 Q4 用户访谈记录", project: "工作 - 易用性", special: "待命名专项", dueDate: todayKey(), priority: "高", repeat: "每周", done: false, minutesToday: 75, timeLog: seededLog(75, [0, -2, -5, -8, -12]), attachments: [] },
+  { id: 2, title: "给设计师同步首页反馈", project: "工作 - 其他", special: "待命名专项", dueDate: todayKey(), priority: "中", repeat: "不重复", done: false, minutesToday: 35, timeLog: seededLog(35, [0, -4, -9]), attachments: [] },
+  { id: 3, title: "更新个人作品集案例", project: "个人 - wcard", special: "待命名专项", dueDate: shiftDate(1), priority: "中", repeat: "每月", done: false, minutesToday: 20, timeLog: seededLog(20, [-1, -7, -14, -20]), attachments: [] },
+  { id: 4, title: "预约下周的牙医", project: "个人 - 其他", special: "待命名专项", dueDate: shiftDate(3), priority: "低", repeat: "不重复", done: false, minutesToday: 0, timeLog: seededLog(15, [-17]), attachments: [] },
+  { id: 5, title: "读完《设计中的设计》第三章", project: "个人 - 其他", special: "待命名专项", dueDate: todayKey(), priority: "低", repeat: "每天", done: true, minutesToday: 45, timeLog: seededLog(45, [0, -1, -3, -6, -10, -13]), attachments: [] },
 ];
 const initialIdeas: Idea[] = [
   { id: 1, title: "做一个“每周回顾”模板", body: "把本周完成、卡住、下周重点放到同一个地方。", time: "12 分钟前" },
@@ -46,9 +48,9 @@ function migrateSaved(saved: string | null): WorkspaceState {
   if (!saved) return { version: 2, tasks: initialTasks, ideas: initialIdeas, projects: defaultProjects, specials: Object.fromEntries(defaultProjects.map((project) => [project, ["待命名专项"]])) };
   try {
     const parsed = JSON.parse(saved) as { version?: number; tasks?: Array<Task & { due?: string }>; ideas?: Idea[]; projects?: string[]; specials?: Record<string, string[]> };
-    if (parsed.version === 2 && parsed.tasks && parsed.projects && parsed.specials) return parsed as WorkspaceState;
+    if (parsed.version === 2 && parsed.tasks && parsed.projects && parsed.specials) return { ...parsed, tasks: parsed.tasks.map((task) => ({ ...task, attachments: task.attachments || [] })) } as WorkspaceState;
     const legacyProjectMap: Record<string, string> = { "品牌升级": "工作 - 其他", "产品研究": "工作 - 易用性", "个人成长": "个人 - wcard", "生活": "个人 - 其他", "输入": "个人 - 其他" };
-    const tasks = (parsed.tasks || []).map((task) => ({ id: task.id, title: task.title, project: legacyProjectMap[task.project] || "工作 - 其他", special: "待命名专项", dueDate: task.dueDate || (task.due === "明天" ? shiftDate(1) : task.due === "今天" ? todayKey() : shiftDate(3)), priority: task.priority || "中", repeat: task.repeat || "不重复", done: task.done, minutesToday: task.minutesToday || 0, timeLog: task.timeLog || {} }));
+    const tasks = (parsed.tasks || []).map((task) => ({ id: task.id, title: task.title, project: legacyProjectMap[task.project] || "工作 - 其他", special: "待命名专项", dueDate: task.dueDate || (task.due === "明天" ? shiftDate(1) : task.due === "今天" ? todayKey() : shiftDate(3)), priority: task.priority || "中", repeat: task.repeat || "不重复", done: task.done, minutesToday: task.minutesToday || 0, timeLog: task.timeLog || {}, attachments: task.attachments || [] }));
     return { version: 2, tasks: tasks.length ? tasks : initialTasks, ideas: parsed.ideas || initialIdeas, projects: defaultProjects, specials: Object.fromEntries(defaultProjects.map((project) => [project, ["待命名专项"]])) };
   } catch { return { version: 2, tasks: initialTasks, ideas: initialIdeas, projects: defaultProjects, specials: Object.fromEntries(defaultProjects.map((project) => [project, ["待命名专项"]])) }; }
 }
@@ -68,6 +70,10 @@ export default function Home() {
   const [newTaskDueDate, setNewTaskDueDate] = useState(todayKey());
   const [newTaskRepeat, setNewTaskRepeat] = useState<Repeat>("不重复");
   const [newTaskMinutes, setNewTaskMinutes] = useState("0");
+  const [newTaskLink, setNewTaskLink] = useState("");
+  const [newTaskFile, setNewTaskFile] = useState<File | null>(null);
+  const [taskError, setTaskError] = useState("");
+  const [taskSaving, setTaskSaving] = useState(false);
   const [newIdea, setNewIdea] = useState("");
   const [showTaskInput, setShowTaskInput] = useState(false);
   const [bulkEditing, setBulkEditing] = useState(false);
@@ -90,7 +96,7 @@ export default function Home() {
   const [loginError, setLoginError] = useState("");
 
   const applyWorkspace = (data: WorkspaceState) => {
-    setTasks(data.tasks || []);
+    setTasks((data.tasks || []).map((task) => ({ ...task, attachments: task.attachments || [] })));
     setIdeas(data.ideas || []);
     setProjects(data.projects || defaultProjects);
     setSpecials(data.specials || Object.fromEntries(defaultProjects.map((project) => [project, ["待命名专项"]])));
@@ -183,18 +189,34 @@ export default function Home() {
     await loadWorkspace({ initializeIfEmpty: true });
   }
 
-  function addTask(event?: React.FormEvent) {
-    event?.preventDefault(); if (!newTask.trim()) return;
-    const minutes = Math.max(0, Number(newTaskMinutes) || 0);
-    const task: Task = { id: Date.now(), title: newTask.trim(), project: newTaskProject, special: newTaskSpecial, dueDate: newTaskDueDate, priority: "中", repeat: newTaskRepeat, done: false, minutesToday: minutes, timeLog: minutes ? { [todayKey()]: minutes } : {} };
-    setTasks((current) => [task, ...current]);
-    if (activeNav === "bulk") setBulkDrafts((current) => [task, ...current]);
-    setNewTask(""); setNewTaskMinutes("0"); setShowTaskInput(false);
+  async function uploadAttachment(file: File): Promise<Attachment> {
+    const form = new FormData();
+    form.append("file", file);
+    const response = await fetch("/api/workbench/files", { method: "POST", body: form });
+    const result = await response.json() as { attachment?: Attachment; error?: string };
+    if (!response.ok || !result.attachment) throw new Error(result.error || "文件上传失败");
+    return result.attachment;
+  }
+  async function addTask(event?: React.FormEvent) {
+    event?.preventDefault(); if (!newTask.trim() || taskSaving) return;
+    setTaskError(""); setTaskSaving(true);
+    try {
+      const attachments: Attachment[] = [];
+      if (newTaskLink.trim()) {
+        try { const url = new URL(newTaskLink.trim()); if (!["http:", "https:"].includes(url.protocol)) throw new Error(); attachments.push({ id: `link-${Date.now()}`, kind: "link", name: url.hostname, url: url.toString() }); } catch { setTaskError("请输入有效的 http 或 https 链接"); return; }
+      }
+      if (newTaskFile) attachments.push(await uploadAttachment(newTaskFile));
+      const minutes = Math.max(0, Number(newTaskMinutes) || 0);
+      const task: Task = { id: Date.now(), title: newTask.trim(), project: newTaskProject, special: newTaskSpecial, dueDate: newTaskDueDate, priority: "中", repeat: newTaskRepeat, done: false, minutesToday: minutes, timeLog: minutes ? { [todayKey()]: minutes } : {}, attachments };
+      setTasks((current) => [task, ...current]);
+      if (activeNav === "bulk") setBulkDrafts((current) => [task, ...current]);
+      setNewTask(""); setNewTaskMinutes("0"); setNewTaskLink(""); setNewTaskFile(null); setShowTaskInput(false);
+    } catch (error) { setTaskError(error instanceof Error ? error.message : "添加任务失败"); } finally { setTaskSaving(false); }
   }
   function openTaskDrawer() {
     const project = activeProject !== "全部项目" ? activeProject : newTaskProject;
     const special = activeSpecial !== "全部专项" && activeProject !== "全部项目" ? activeSpecial : (specials[project] || ["待命名专项"])[0];
-    setNewTaskProject(project); setNewTaskSpecial(special); setNewTaskDueDate(todayKey()); setShowTaskInput(true);
+    setNewTaskProject(project); setNewTaskSpecial(special); setNewTaskDueDate(todayKey()); setNewTaskLink(""); setNewTaskFile(null); setTaskError(""); setShowTaskInput(true);
   }
   function addIdea(event?: React.FormEvent) { event?.preventDefault(); if (!newIdea.trim()) return; setIdeas((current) => [{ id: Date.now(), title: newIdea.trim(), body: "刚刚捕捉的一个念头。", time: "刚刚" }, ...current]); setNewIdea(""); setShowIdeaInput(false); }
   function addProject(event?: React.FormEvent) { event?.preventDefault(); const name = newProject.trim(); if (!name || projects.includes(name)) return; setProjects((current) => [...current, name]); setSpecials((current) => ({ ...current, [name]: ["待命名专项"] })); setNewProject(""); setShowProjectInput(false); setActiveProject(name); setActiveSpecial("全部专项"); setActiveNav("project"); }
@@ -206,7 +228,8 @@ export default function Home() {
   function logTime(id: number) { const today = todayKey(); setTasks((current) => current.map((task) => task.id === id ? { ...task, minutesToday: (task.timeLog?.[today] || 0) + 15, timeLog: { ...(task.timeLog || {}), [today]: (task.timeLog?.[today] || 0) + 15 } } : task)); }
   function startBulkEdit(source = visibleTasks) { setBulkDrafts(source.map((task) => ({ ...task, timeLog: { ...(task.timeLog || {}) } }))); setBulkError(""); setBulkEditing(true); }
   function updateBulkDraft(id: number, patch: Partial<Task>) { setBulkDrafts((current) => current.map((task) => task.id === id ? { ...task, ...patch } : task)); setBulkError(""); }
-  function addBulkDraft() { const project = projects[0] || defaultProjects[0]; const special = (specials[project] || ["待命名专项"])[0]; setBulkDrafts((current) => [...current, { id: -Date.now(), title: "", project, special, dueDate: todayKey(), priority: "中", repeat: "不重复", done: false, minutesToday: 0, timeLog: {} }]); setBulkError(""); }
+  function addBulkDraft() { const project = projects[0] || defaultProjects[0]; const special = (specials[project] || ["待命名专项"])[0]; setBulkDrafts((current) => [...current, { id: -Date.now(), title: "", project, special, dueDate: todayKey(), priority: "中", repeat: "不重复", done: false, minutesToday: 0, timeLog: {}, attachments: [] }]); setBulkError(""); }
+  function updateBulkLinks(id: number, value: string) { const current = bulkDrafts.find((task) => task.id === id); if (!current) return; const files = current.attachments.filter((attachment) => attachment.kind === "file"); const links = value.split(",").map((url) => url.trim()).filter(Boolean).map((url) => ({ id: `link-${id}-${url}`, kind: "link" as const, name: (() => { try { return new URL(url).hostname; } catch { return url; } })(), url })); updateBulkDraft(id, { attachments: [...files, ...links] }); }
   function saveBulkEdit() { if (bulkDrafts.some((task) => !task.title.trim())) { setBulkError("请先填写新增任务的名称，再保存全部。"); return; } const drafts = new Map(bulkDrafts.map((task) => [task.id, task])); setTasks((current) => [...bulkDrafts.filter((task) => !current.some((item) => item.id === task.id)), ...current.map((task) => drafts.get(task.id) || task)]); setBulkEditing(false); setBulkDrafts([]); setBulkError(""); }
   function cancelBulkEdit() { setBulkEditing(false); setBulkDrafts([]); setBulkError(""); }
   function renderTaskList() {
@@ -217,7 +240,7 @@ export default function Home() {
           <div className="special-group-head"><span>{specialGroup.special}</span></div>
           {specialGroup.tasks.map((task) => <article className={`task ${task.done ? "done" : ""}`} key={task.id}>
             <button className="checkbox" aria-label={task.done ? "标记为未完成" : "标记完成"} onClick={() => toggleTask(task.id)}>{task.done ? "✓" : ""}</button>
-            <div className="task-main"><strong>{task.title}</strong><div><span>{formatDate(task.dueDate)}</span>{task.repeat !== "不重复" && <span className="repeat-badge">↻ {task.repeat}</span>}{taskMinutesToday(task) > 0 && <span className="task-time">◷ {formatMinutes(taskMinutesToday(task))}</span>}</div></div>
+            <div className="task-main"><strong>{task.title}</strong><div><span>{formatDate(task.dueDate)}</span>{task.repeat !== "不重复" && <span className="repeat-badge">↻ {task.repeat}</span>}{taskMinutesToday(task) > 0 && <span className="task-time">◷ {formatMinutes(taskMinutesToday(task))}</span>}{task.attachments.length > 0 && <span className="task-attachments"><span>📎 {task.attachments.length}</span>{task.attachments.map((attachment) => <a key={attachment.id} href={attachment.url} target="_blank" rel="noreferrer" title={attachment.name}>{attachment.kind === "file" ? attachment.name : "链接"}</a>)}</span>}</div></div>
             <span className={`priority ${task.priority}`}>{task.priority}</span><button className="log-time" onClick={() => logTime(task.id)} title="记录 15 分钟">＋15m</button><button className="task-more" aria-label="任务选项">•••</button>
           </article>)}
         </div>)}
@@ -225,7 +248,7 @@ export default function Home() {
     </div>;
   }
   function renderBulkEditor() {
-    return <div className="bulk-editor"><div className="bulk-scroll"><table><thead><tr><th>任务</th><th>项目</th><th>专项</th><th>预计完成</th><th>优先级</th><th>重复</th><th>完成</th></tr></thead><tbody>{bulkDrafts.map((task) => <tr key={task.id}><td><input className="bulk-title" value={task.title} onChange={(event) => updateBulkDraft(task.id, { title: event.target.value })} /></td><td><select value={task.project} onChange={(event) => { const project = event.target.value; updateBulkDraft(task.id, { project, special: (specials[project] || ["待命名专项"])[0] }); }}>{projectNames.map((project) => <option key={project}>{project}</option>)}</select></td><td><select value={task.special} onChange={(event) => updateBulkDraft(task.id, { special: event.target.value })}>{(specials[task.project] || ["待命名专项"]).map((special) => <option key={special}>{special}</option>)}</select></td><td><input type="date" value={task.dueDate} onChange={(event) => updateBulkDraft(task.id, { dueDate: event.target.value })} /></td><td><select value={task.priority} onChange={(event) => updateBulkDraft(task.id, { priority: event.target.value as Task["priority"] })}><option>高</option><option>中</option><option>低</option></select></td><td><select value={task.repeat} onChange={(event) => updateBulkDraft(task.id, { repeat: event.target.value as Repeat })}><option>不重复</option><option>每天</option><option>每周</option><option>每月</option></select></td><td className="bulk-done"><input type="checkbox" checked={task.done} onChange={(event) => updateBulkDraft(task.id, { done: event.target.checked })} /></td></tr>)}<tr className="bulk-add-row" onClick={addBulkDraft}><td colSpan={7}>＋ 新增任务</td></tr></tbody></table></div>{bulkError && <div className="bulk-error">{bulkError}</div>}{bulkDrafts.length === 0 && <div className="empty">当前筛选下没有可编辑的任务。</div>}</div>;
+    return <div className="bulk-editor"><div className="bulk-scroll"><table><thead><tr><th>任务</th><th>项目</th><th>专项</th><th>预计完成</th><th>优先级</th><th>重复</th><th>完成</th><th>附件</th></tr></thead><tbody>{bulkDrafts.map((task) => <tr key={task.id}><td><input className="bulk-title" value={task.title} onChange={(event) => updateBulkDraft(task.id, { title: event.target.value })} /></td><td><select value={task.project} onChange={(event) => { const project = event.target.value; updateBulkDraft(task.id, { project, special: (specials[project] || ["待命名专项"])[0] }); }}>{projectNames.map((project) => <option key={project}>{project}</option>)}</select></td><td><select value={task.special} onChange={(event) => updateBulkDraft(task.id, { special: event.target.value })}>{(specials[task.project] || ["待命名专项"]).map((special) => <option key={special}>{special}</option>)}</select></td><td><input type="date" value={task.dueDate} onChange={(event) => updateBulkDraft(task.id, { dueDate: event.target.value })} /></td><td><select value={task.priority} onChange={(event) => updateBulkDraft(task.id, { priority: event.target.value as Task["priority"] })}><option>高</option><option>中</option><option>低</option></select></td><td><select value={task.repeat} onChange={(event) => updateBulkDraft(task.id, { repeat: event.target.value as Repeat })}><option>不重复</option><option>每天</option><option>每周</option><option>每月</option></select></td><td className="bulk-done"><input type="checkbox" checked={task.done} onChange={(event) => updateBulkDraft(task.id, { done: event.target.checked })} /></td><td className="bulk-attachments-cell"><span>{task.attachments.length} 个</span><input value={task.attachments.filter((attachment) => attachment.kind === "link").map((attachment) => attachment.url).join(", ")} onChange={(event) => updateBulkLinks(task.id, event.target.value)} placeholder="链接" title="多个链接用逗号分隔" /></td></tr>)}<tr className="bulk-add-row" onClick={addBulkDraft}><td colSpan={8}>＋ 新增任务</td></tr></tbody></table></div>{bulkError && <div className="bulk-error">{bulkError}</div>}{bulkDrafts.length === 0 && <div className="empty">当前筛选下没有可编辑的任务。</div>}</div>;
   }
   function renderBulkPage() {
     return <section className="bulk-page panel"><div className="bulk-page-head"><div><span className="drawer-kicker">JMX / 全部具体事项</span><h2>批量编辑</h2><p>在一个表格中整理所有任务，可以直接修改，也可以新增任务。</p></div><div className="task-actions">{bulkEditing ? <><button className="secondary-button" onClick={() => startBulkEdit(tasks)}>重新加载</button><button className="primary-button" onClick={saveBulkEdit}>保存全部</button></> : <button className="primary-button" onClick={() => startBulkEdit(tasks)}>开始编辑</button>}<button className="primary-button" onClick={openTaskDrawer}>＋ 新增任务</button></div></div>{bulkEditing ? renderBulkEditor() : <div className="bulk-saved">已保存。点击“开始编辑”继续修改全部任务。</div>}</section>;
@@ -259,7 +282,7 @@ export default function Home() {
         <section className={`ideas-panel panel ${activeNav === "ideas" ? "ideas-library" : ""}`}><div className="panel-head"><div><h2>{activeNav === "ideas" ? "想法库" : "灵感浮现"}</h2><span>{activeNav === "ideas" ? "LLM 细化入口预留中" : "先保存念头，后续再细化成任务"}</span></div><button className="round-add" aria-label="添加想法" onClick={() => setShowIdeaInput(true)}>＋</button></div>{showIdeaInput && <form className="idea-form" onSubmit={addIdea}><input autoFocus value={newIdea} onChange={(event) => setNewIdea(event.target.value)} placeholder="刚刚想到……" /><button type="submit">保存</button></form>}<div className="ideas-list">{ideas.map((idea) => <article className="idea" key={idea.id}><div className="idea-symbol">✦</div><div><strong>{idea.title}</strong><p>{idea.body}</p><span>{idea.time}</span></div><button className="idea-menu" aria-label="想法选项">•••</button></article>)}</div>{activeNav !== "ideas" && <button className="idea-link" onClick={() => setActiveNav("ideas")}>打开想法库 <span>→</span></button>}</section></div>}
         {activeNav === "today" && activeProject === "全部项目" && <section className="time-overview panel"><div className="time-overview-head"><div><h2>投入时间</h2><span>按项目查看今天与本月的节奏</span></div><div className="month-chip">本月汇总</div></div><div className="time-table"><div className="time-table-row time-table-label"><span>项目</span><span>今天</span><span>本月</span></div>{projectTime.map((item, index) => <div className="time-table-row" key={item.project}><span><i className={`dot ${projectColors[index % projectColors.length]}`} />{item.project}</span><strong>{formatMinutes(item.today)}</strong><strong>{formatMinutes(item.month)}</strong></div>)}<div className="time-table-row total"><span>全部项目</span><strong>{formatMinutes(todayMinutes)}</strong><strong>{formatMinutes(monthMinutes)}</strong></div></div></section>}
         <section className="focus panel"><div className="focus-copy"><span className="focus-label">今日一句</span><blockquote>“专注不是拒绝世界，<br />而是选择此刻最重要的事。”</blockquote><span className="focus-author">— 你的工作台</span></div><div className="focus-art"><span>✺</span><i /><i /><i /></div></section>
-        {showTaskInput && <div className="drawer-layer" onMouseDown={() => setShowTaskInput(false)}><aside className="task-drawer" onMouseDown={(event) => event.stopPropagation()}><div className="drawer-head"><div><span className="drawer-kicker">新增具体事项</span><h2>添加任务</h2></div><button className="drawer-close" onClick={() => setShowTaskInput(false)} aria-label="关闭添加任务">×</button></div><form className="drawer-form" onSubmit={addTask}><label>任务名称<input autoFocus value={newTask} onChange={(event) => setNewTask(event.target.value)} placeholder="具体事项要做什么？" /></label><div className="drawer-grid"><label>所属项目<select value={newTaskProject} onChange={(event) => { setNewTaskProject(event.target.value); setNewTaskSpecial((specials[event.target.value] || ["待命名专项"])[0]); }}>{projectNames.map((project) => <option key={project}>{project}</option>)}</select></label><label>所属专项<select value={newTaskSpecial} onChange={(event) => setNewTaskSpecial(event.target.value)}>{availableSpecials.map((special) => <option key={special}>{special}</option>)}</select></label></div><div className="drawer-grid"><label>预计完成时间<input type="date" value={newTaskDueDate} onChange={(event) => setNewTaskDueDate(event.target.value)} /></label><label>重复周期<select value={newTaskRepeat} onChange={(event) => setNewTaskRepeat(event.target.value as Repeat)}><option>不重复</option><option>每天</option><option>每周</option><option>每月</option></select></label></div><label>初始投入时间（分钟）<input className="drawer-minutes" type="number" min="0" value={newTaskMinutes} onChange={(event) => setNewTaskMinutes(event.target.value)} placeholder="0" /></label><div className="drawer-actions"><button type="button" className="cancel" onClick={() => setShowTaskInput(false)}>取消</button><button type="submit">添加任务</button></div></form></aside></div>}
+        {showTaskInput && <div className="drawer-layer" onMouseDown={() => setShowTaskInput(false)}><aside className="task-drawer" onMouseDown={(event) => event.stopPropagation()}><div className="drawer-head"><div><span className="drawer-kicker">新增具体事项</span><h2>添加任务</h2></div><button className="drawer-close" onClick={() => setShowTaskInput(false)} aria-label="关闭添加任务">×</button></div><form className="drawer-form" onSubmit={addTask}><label>任务名称<input autoFocus value={newTask} onChange={(event) => setNewTask(event.target.value)} placeholder="具体事项要做什么？" /></label><div className="drawer-grid"><label>所属项目<select value={newTaskProject} onChange={(event) => { setNewTaskProject(event.target.value); setNewTaskSpecial((specials[event.target.value] || ["待命名专项"])[0]); }}>{projectNames.map((project) => <option key={project}>{project}</option>)}</select></label><label>所属专项<select value={newTaskSpecial} onChange={(event) => setNewTaskSpecial(event.target.value)}>{availableSpecials.map((special) => <option key={special}>{special}</option>)}</select></label></div><div className="drawer-grid"><label>预计完成时间<input type="date" value={newTaskDueDate} onChange={(event) => setNewTaskDueDate(event.target.value)} /></label><label>重复周期<select value={newTaskRepeat} onChange={(event) => setNewTaskRepeat(event.target.value as Repeat)}><option>不重复</option><option>每天</option><option>每周</option><option>每月</option></select></label></div><label>初始投入时间（分钟）<input className="drawer-minutes" type="number" min="0" value={newTaskMinutes} onChange={(event) => setNewTaskMinutes(event.target.value)} placeholder="0" /></label><label>外部链接<input type="url" value={newTaskLink} onChange={(event) => setNewTaskLink(event.target.value)} placeholder="https://..." /></label><label className="file-picker">上传文件<input type="file" onChange={(event) => setNewTaskFile(event.target.files?.[0] || null)} />{newTaskFile && <span>已选择：{newTaskFile.name}</span>}</label>{taskError && <div className="login-error">{taskError}</div>}<div className="drawer-actions"><button type="button" className="cancel" onClick={() => setShowTaskInput(false)}>取消</button><button type="submit" disabled={taskSaving}>{taskSaving ? "保存中…" : "添加任务"}</button></div></form></aside></div>}
       </div>
     </section>
   </main>;
