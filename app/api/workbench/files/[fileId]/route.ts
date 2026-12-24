@@ -9,8 +9,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
 
   const { fileId } = await params;
   if (!/^[a-f0-9-]{36}$/i.test(fileId)) return new Response("附件不存在", { status: 404 });
-  const fileName = (await readdir(attachmentsDir())).find((name) => name.startsWith(`${fileId}.`) || name === fileId);
-  if (!fileName) return new Response("附件不存在", { status: 404 });
-  const content = await readFile(`${attachmentsDir()}/${fileName}`);
-  return new Response(content, { headers: { "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename="${encodeURIComponent(fileName.slice(fileId.length + 1))}"`, "Cache-Control": "private, max-age=3600" } });
+  const storedName = (await readdir(attachmentsDir())).find((name) => name.startsWith(`${fileId}__`) || name.startsWith(`${fileId}.`) || name === fileId);
+  if (!storedName) return new Response("附件不存在", { status: 404 });
+  const originalName = storedName.startsWith(`${fileId}__`) ? storedName.slice(`${fileId}__`.length) : storedName.startsWith(`${fileId}.`) ? storedName.slice(fileId.length + 1) : "附件";
+  const content = await readFile(`${attachmentsDir()}/${storedName}`);
+  return new Response(content, { headers: { "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(originalName)}`, "Cache-Control": "private, max-age=3600" } });
 }

@@ -15,9 +15,8 @@ export async function POST(request: Request) {
   if (file.size > maxFileSize) return Response.json({ error: "文件不能超过 25MB" }, { status: 413 });
 
   const originalName = file.name.replace(/[^\p{L}\p{N}._-]+/gu, "_").slice(0, 120) || "附件";
-  const extension = originalName.includes(".") ? originalName.slice(originalName.lastIndexOf(".")) : "";
   const id = randomUUID();
-  const storedName = `${id}${extension}`;
+  const storedName = `${id}__${originalName}`;
   await mkdir(attachmentsDir(), { recursive: true });
   await writeFile(`${attachmentsDir()}/${storedName}`, Buffer.from(await file.arrayBuffer()));
 
